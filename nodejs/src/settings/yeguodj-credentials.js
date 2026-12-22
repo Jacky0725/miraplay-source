@@ -39,10 +39,12 @@ export async function requestYeguodj(path, params = {}, token = undefined) {
             const gateway = [502, 503, 504].includes(error.response?.status);
             const network = playback && ['ECONNABORTED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN'].includes(error.code);
             if (attempt || !retryable || !(gateway || network) || error.response?.headers?.['retry-after']) {
-                if (!playback) throw error;
                 const status = error.response?.status;
                 const suffix = status ? `（HTTP ${status}）` : '';
-                throw Object.assign(new Error(`野果短剧播放接口暂时不可用${suffix}`), { statusCode: 502 });
+                throw Object.assign(new Error(`野果短剧${playback ? '播放' : '目录'}接口暂时不可用${suffix}`), {
+                    statusCode: [401, 403, 429].includes(status) ? status : 502,
+                    upstreamStatus: status, networkCode: error.code,
+                });
             }
             await new Promise((resolve) => setTimeout(resolve, 500));
         }
@@ -58,7 +60,7 @@ export async function requestYeguodj(path, params = {}, token = undefined) {
     const result = JSON.parse(json);
     if (Number(result?.status) !== 1) {
         const message = Number(result?.status) === -1 ? '登录已失效，请到配置中心重新登录' : result?.msg;
-        throw new Error(String(message || '野果短剧请求失败'));
+        throw Object.assign(new Error(String(message || '野果短剧请求失败')), { statusCode: Number(result?.status) === -1 ? 401 : 502 });
     }
     return result.data || {};
 }

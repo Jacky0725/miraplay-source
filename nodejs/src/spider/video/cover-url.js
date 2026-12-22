@@ -1,6 +1,6 @@
 export const PLAIN_HOST = 'imgpublic.ycomesc.live';
 export const ENCRYPTED_HOSTS = new Set([
-    'pic.wlwvch.cn', 'pic.wvxrrip.cn', 'pic.gyezbp.cn', 'pic.hdhwqx.cn', 'pic.nsxxlj.cn',
+    'pic.wlwvch.cn', 'pic.wvxrrip.cn', 'pic.gyezbp.cn', 'pic.hdhwqx.cn', 'pic.nsxxlj.cn', 'pic.mmgbaa.cn',
 ]);
 
 export function publicCover(value, base) {

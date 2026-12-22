@@ -4,9 +4,22 @@ import hub51 from './spider/video/hub51.js';
 import xiangjiao from './spider/video/xiangjiao.js';
 import yeguodj from './spider/video/yeguodj.js';
 import javday from './spider/video/javday.js';
+import huangguodj from './spider/video/huangguodj.js';
+import huangguojc from './spider/video/huangguojc.js';
+import jinguodj from './spider/video/jinguodj.js';
+import kuangbiaodj from './spider/video/kuangbiaodj.js';
+import lvguodj from './spider/video/lvguodj.js';
+import yeshedj from './spider/video/yeshedj.js';
+import dj2048 from './spider/video/dj2048.js';
+import xiguadj from './spider/video/xiguadj.js';
+import huangguotop from './spider/video/huangguotop.js';
+import crdj91 from './spider/video/crdj91.js';
+import youzidj from './spider/video/youzidj.js';
 
 // Add each future video source here so it appears beside 配置中心 in MiraPlay.
-const spiders = [settings, chengguodj, hub51, xiangjiao, yeguodj, javday];
+const spiders = [settings, chengguodj, hub51, xiangjiao, yeguodj, javday,
+    huangguodj, huangguojc, jinguodj, kuangbiaodj, lvguodj, yeshedj, dj2048,
+    xiguadj, huangguotop, crdj91, youzidj];
 const spiderPrefix = '/spider';
 
 /**

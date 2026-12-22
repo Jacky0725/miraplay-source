@@ -141,7 +141,7 @@ async function play(request, proxyHls) {
     }
     const url = await playbackUrl(playletId, episodeId);
     if (!direct && new URL(url).pathname.toLowerCase().endsWith('.m3u8')) {
-        const compatible = await proxyHls(url, request, { refreshUrl: () => playbackUrl(playletId, episodeId) });
+        const compatible = await proxyHls(url, request, { resolveMaster: true, refreshUrl: () => playbackUrl(playletId, episodeId) });
         if (compatible !== url) return { parse: 0, url: compatible };
     }
     return { parse: 0, url, header: PLAY_HEADERS };
