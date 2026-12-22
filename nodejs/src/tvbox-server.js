@@ -84,6 +84,8 @@ app.get('/play', async (request, reply) => {
     return reply.redirect(302, result.url);
 });
 
+app.get('/health', async () => ({ ok: true }));
+
 app.get('/tvbox.json', async (request) => ({
     sites: [{
         key: 'chengguodj',

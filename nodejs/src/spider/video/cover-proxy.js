@@ -46,12 +46,13 @@ export function registerCoverProxy(fastify, { hosts, route = '/image', loadCover
             const buffer = await loadCover(url);
             const type = imageType(buffer);
             if (!type) throw new Error('无效的封面图片');
-            while (totalBytes + buffer.length > MAX_BYTES) forget(cache.keys().next().value);
-
             const etag = '"' + createHash('sha256').update(buffer).digest('hex') + '"';
             const image = { buffer, type, etag, expiresAt: Date.now() + MAX_AGE * 1000 };
-            cache.set(url, image);
-            totalBytes += buffer.length;
+            if (buffer.length <= MAX_BYTES) {
+                while (cache.size && totalBytes + buffer.length > MAX_BYTES) forget(cache.keys().next().value);
+                cache.set(url, image);
+                totalBytes += buffer.length;
+            }
             return image;
         })().finally(() => pending.delete(url));
         pending.set(url, task);

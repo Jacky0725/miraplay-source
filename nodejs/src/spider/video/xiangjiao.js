@@ -5,6 +5,27 @@ import { registerHlsProxy } from './hls-proxy.js';
 const SITE = 'https://xiangjiaoai.ai';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cursorCache = new Map();
+const CURSOR_TTL = 15 * 60 * 1000;
+const MAX_CURSORS = 200;
+
+function getCursor(key) {
+    const entry = cursorCache.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+        cursorCache.delete(key);
+        return undefined;
+    }
+    return entry.value;
+}
+
+function setCursor(key, value) {
+    const now = Date.now();
+    for (const [k, entry] of cursorCache) {
+        if (entry.expiresAt <= now) cursorCache.delete(k);
+    }
+    if (cursorCache.size >= MAX_CURSORS) cursorCache.delete(cursorCache.keys().next().value);
+    cursorCache.set(key, { value, expiresAt: now + CURSOR_TTL });
+}
 function allowed(item) {
     return allowedBaselineMetadata(item?.name, item?.title, item?.description, item?.primary_category?.name,
         ...(Array.isArray(item?.categories) ? item.categories : []).map((x) => x?.name),
@@ -63,7 +84,7 @@ async function category(request) {
     const key = id;
     let cursor = '';
     for (let n = 1; n < page; n++) {
-        const cached = cursorCache.get(`${key}:${n + 1}`);
+        const cached = getCursor(`${key}:${n + 1}`);
         if (cached !== undefined) { cursor = cached; continue; }
         const query = new URLSearchParams({ limit: '20' });
         if (categoryId) query.set('category_id', categoryId);
@@ -71,13 +92,13 @@ async function category(request) {
         const data = await getXiangjiao(`/api/theater?${query}`);
         cursor = String(data?.next_cursor || '');
         if (!cursor) return { page, pagecount: n, list: [] };
-        cursorCache.set(`${key}:${n + 1}`, cursor);
+        setCursor(`${key}:${n + 1}`, cursor);
     }
     const query = new URLSearchParams({ limit: '20' });
     if (categoryId) query.set('category_id', categoryId);
     if (cursor) query.set('cursor', cursor);
     const data = await getXiangjiao(`/api/theater?${query}`);
-    if (data?.next_cursor) cursorCache.set(`${key}:${page + 1}`, String(data.next_cursor));
+    if (data?.next_cursor) setCursor(`${key}:${page + 1}`, String(data.next_cursor));
     return { page, pagecount: data?.total != null ? Math.max(page, Math.ceil((Number(data.total) || 0) / 20)) : page + (data?.next_cursor ? 1 : 0), list: cards(data?.items) };
 }
 

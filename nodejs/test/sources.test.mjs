@@ -335,3 +335,23 @@ test('all 14 video sources and settings register without network access', async 
         assert(!JSON.stringify(data).includes('乱伦伊甸园'));
     } finally { await app.close(); }
 });
+
+test('settings enforces X-Config-Token on all 5 account status endpoints', async () => {
+    const app = Fastify();
+    app.decorate('db', { getData: async () => null, push: async () => {} });
+    app.config = {};
+    await app.register(router); await app.ready();
+    try {
+        const page = await app.inject({ method: 'GET', url: '/spider/baseset/3/website' });
+        assert.equal(page.statusCode, 200);
+        const secret = JSON.parse(page.body.match(/const secret=("[^"]+");/)?.[1] || '""');
+        assert.match(secret, /^[a-f0-9]{64}$/);
+        for (const path of ['/website/api/status', '/website/api/51/status', '/website/api/xj/status', '/website/api/yg/status', '/website/api/jd/status']) {
+            const unauth = await app.inject({ method: 'GET', url: `/spider/baseset/3${path}` });
+            assert.equal(unauth.statusCode, 403, `expected 403 for ${path}`);
+            const auth = await app.inject({ method: 'GET', url: `/spider/baseset/3${path}`, headers: { 'X-Config-Token': secret } });
+            assert.equal(auth.statusCode, 200, `expected 200 for ${path}`);
+            assert.equal(auth.json().loggedIn, false);
+        }
+    } finally { await app.close(); }
+});

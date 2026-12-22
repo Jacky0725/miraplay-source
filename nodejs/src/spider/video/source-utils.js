@@ -64,6 +64,30 @@ export function detailResult(name, id, item, episodes, picture = '') {
     }] };
 }
 
+export function withDirectLine(name, result) {
+    const item = result.list?.[0];
+    if (!item?.vod_play_url) return result;
+    const directUrl = item.vod_play_url.split('#').map((entry) => {
+        const cut = entry.indexOf('$');
+        return cut < 0 ? entry : `${entry.slice(0, cut + 1)}direct:${entry.slice(cut + 1)}`;
+    }).join('#');
+    return { list: [{ ...item, vod_play_from: `${name}$$$原站直连`, vod_play_url: `${item.vod_play_url}$$$${directUrl}` }] };
+}
+
+export function extractEdgePlayback(name, media, base, expectedEp) {
+    if (expectedEp !== undefined && Number(media.ep_num ?? media.ep) !== Number(expectedEp)) {
+        throw sourceError(name, '返回的选集不匹配');
+    }
+    if (media.manifest_method !== 'GET') throw sourceError(name, '站点返回了暂不支持的媒体请求方式');
+    const url = [media.streams?.main, media.streams?.hevc].map((x) => httpUrl(x)).find(Boolean);
+    if (!url) throw sourceError(name, '该集未返回公开播放地址，请在原站检查登录或解锁要求', 403);
+    const cdn = media.cdn || {};
+    const auth = cdn.m3u8Enabled && /^[A-Za-z0-9-]+$/.test(cdn.authKey || '') && typeof cdn.authValue === 'string'
+        ? { [cdn.authKey]: cdn.authValue }
+        : {};
+    return { url, header: { Referer: `${base.replace(/\/$/, '')}/`, 'User-Agent': UA, ...auth } };
+}
+
 export function registerSource(meta, handlers) {
     return { meta: { type: 3, searchable: 1, quickSearch: 1, ...meta }, api: async (fastify) => {
         fastify.post('/init', async () => ({}));

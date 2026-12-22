@@ -13,6 +13,7 @@ export async function fetchMedia(url, options) {
                 ['ECONNABORTED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN'].includes(error.code);
             if (attempt > 0 || !temporary || error.response?.headers?.['retry-after']) throw error;
             error.response?.data?.destroy?.();
+            await new Promise((resolve) => setTimeout(resolve, 200));
         }
     }
 }

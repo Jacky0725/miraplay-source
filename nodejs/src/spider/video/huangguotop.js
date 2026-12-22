@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { allowedAdultMetadata } from './content-filter.js';
 import { publicCover } from './cover-url.js';
 import { registerHlsProxy } from './hls-proxy.js';
-import { allowed, detailResult, fetchSource, httpUrl, itemId, pageNumber, registerSource, sourceError, UA } from './source-utils.js';
+import { allowed, detailResult, extractEdgePlayback, fetchSource, httpUrl, itemId, pageNumber, registerSource, sourceError, UA, withDirectLine } from './source-utils.js';
 
 const NAME = '黄果短剧榜';
 const SITE = 'https://huangguotop.com';
@@ -55,16 +55,6 @@ async function getDetail(id) {
     return { data, episodes };
 }
 
-function withDirectLine(result) {
-    const item = result.list?.[0];
-    if (!item?.vod_play_url) return result;
-    const directUrl = item.vod_play_url.split('#').map((entry) => {
-        const cut = entry.indexOf('$');
-        return cut < 0 ? entry : `${entry.slice(0, cut + 1)}direct:${entry.slice(cut + 1)}`;
-    }).join('#');
-    return { list: [{ ...item, vod_play_from: `${NAME}$$$原站直连`, vod_play_url: `${item.vod_play_url}$$$${directUrl}` }] };
-}
-
 async function fetchPlayback(id, ep) {
     const response = await fetchSource(NAME, `${SITE}/api/videos/${id}/episodes/${ep}/playback`, {
         method: 'POST',
@@ -76,15 +66,7 @@ async function fetchPlayback(id, ep) {
     if (Number(response.data?.status) !== 1 || !media) {
         throw sourceError(NAME, '网站未授权该集播放', 403);
     }
-    if (Number(media.ep_num ?? media.ep) !== Number(ep)) throw sourceError(NAME, '返回的选集不匹配');
-    if (media.manifest_method !== 'GET') throw sourceError(NAME, '站点返回了暂不支持的媒体请求方式');
-    const url = [media.streams?.main, media.streams?.hevc].map((x) => httpUrl(x)).find(Boolean);
-    if (!url) throw sourceError(NAME, '该集未返回公开播放地址，请在原站检查登录或解锁要求', 403);
-    const cdn = media.cdn || {};
-    const auth = cdn.m3u8Enabled && /^[A-Za-z0-9-]+$/.test(cdn.authKey || '') && typeof cdn.authValue === 'string'
-        ? { [cdn.authKey]: cdn.authValue }
-        : {};
-    return { url, header: { ...PLAY_HEADERS, ...auth } };
+    return extractEdgePlayback(NAME, media, SITE, ep);
 }
 
 export default {
@@ -106,7 +88,7 @@ export default {
                 const id = itemId(request);
                 if (!/^\d+$/.test(id)) return { list: [] };
                 const { data, episodes } = await getDetail(id);
-                return withDirectLine(detailResult(
+                return withDirectLine(NAME, detailResult(
                     NAME,
                     id,
                     data,

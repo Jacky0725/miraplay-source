@@ -4,7 +4,7 @@ import { allowedAdultMetadata } from './content-filter.js';
 import { publicCover } from './cover-url.js';
 import { createHuangguoEdge } from './huangguo-edge.js';
 import { registerHlsProxy } from './hls-proxy.js';
-import { allowed, detailResult, fetchSource, httpUrl, inlineJson, itemId, pageNumber, registerSource, sourceError, UA } from './source-utils.js';
+import { allowed, detailResult, extractEdgePlayback, fetchSource, httpUrl, inlineJson, itemId, pageNumber, registerSource, sourceError, UA, withDirectLine } from './source-utils.js';
 
 const NAME = '黄果短剧';
 const PRIMARY = 'https://huangguoai.com';
@@ -109,14 +109,7 @@ export default {
                 const id = itemId(req);
                 if (!/^\d+$/.test(id)) return { list: [] };
                 const info = await getDetail(id);
-                const result = detailResult(NAME, id, info.data, info.episodes.map(ep => ({ id: `${id}/${ep}`, title: `第${ep}集` })), publicCover(info.data.coverSrc || info.data.posterSrc, info.base));
-                const entry = result.list?.[0];
-                if (!entry?.vod_play_url) return result;
-                const directUrl = entry.vod_play_url.split('#').map(part => {
-                    const cut = part.indexOf('$');
-                    return cut < 0 ? part : `${part.slice(0, cut + 1)}direct:${part.slice(cut + 1)}`;
-                }).join('#');
-                return { list: [{ ...entry, vod_play_from: `${NAME}$$$原站直连`, vod_play_url: `${entry.vod_play_url}$$$${directUrl}` }] };
+                return withDirectLine(NAME, detailResult(NAME, id, info.data, info.episodes.map(ep => ({ id: `${id}/${ep}`, title: `第${ep}集` })), publicCover(info.data.coverSrc || info.data.posterSrc, info.base)));
             },
             play: async req => {
                 const raw = itemId(req);
@@ -127,13 +120,7 @@ export default {
                 if (!allowed(info.data) || !info.episodes.includes(Number(ep))) return { parse: 0, url: '' };
                 const fetchPlayback = async () => {
                     const { data, base } = await request(`/api/videos/${id}/episodes/${ep}/playback`, undefined, true, 'POST');
-                    if (Number(data.ep) !== Number(ep)) throw sourceError(NAME, '返回的选集不匹配');
-                    if (data.manifest_method !== 'GET') throw sourceError(NAME, '站点返回了暂不支持的媒体请求方式');
-                    const url = [data.streams?.main, data.streams?.hevc].map(x => httpUrl(x)).find(Boolean);
-                    if (!url) throw sourceError(NAME, '该集未返回公开播放地址，请在原站检查登录或解锁要求', 403);
-                    const cdn = data.cdn || {};
-                    const auth = cdn.m3u8Enabled && /^[A-Za-z0-9-]+$/.test(cdn.authKey || '') && typeof cdn.authValue === 'string' ? { [cdn.authKey]: cdn.authValue } : {};
-                    return { url, header: { Referer: base + '/', 'User-Agent': UA, ...auth } };
+                    return extractEdgePlayback(NAME, data, base, ep);
                 };
                 const { url, header } = await fetchPlayback();
                 if (!direct && new URL(url).pathname.toLowerCase().endsWith('.m3u8')) {

@@ -60,81 +60,14 @@ button.secondary{background:#444f60;color:white}button:disabled{opacity:.6}#mess
 <section class="card"><h2>其他影视源</h2><p class="muted">以后新增的站点会作为独立条目出现在同一猫源菜单中，并在此处提供各自的账号配置。</p></section>
 </main><script>
 const secret=${JSON.stringify(secret)};
-const status=document.getElementById('status'),message=document.getElementById('message');
-async function refresh(){const r=await fetch('website/api/status',{cache:'no-store',
-headers:{'X-Config-Token':secret}});const d=await r.json();
-if(!r.ok)throw new Error(d.message||'无法读取状态');
-status.textContent=d.loggedIn?'已登录：'+d.username:'未登录';
-document.getElementById('username').value=d.username||'';
-document.getElementById('password').value=d.password||'';}
-async function refresh51(){const r=await fetch('website/api/51/status',{cache:'no-store',
-headers:{'X-Config-Token':secret}});const d=await r.json();
-if(!r.ok)throw new Error(d.message||'无法读取状态');
-document.getElementById('status51').textContent=d.loggedIn?'已登录：'+d.username:'未登录';
-document.getElementById('username51').value=d.username||'';
-document.getElementById('password51').value=d.password||'';}
-async function submit(url,body){message.textContent='处理中…';const r=await fetch(url,{method:'POST',
-headers:{'Content-Type':'application/json','X-Config-Token':secret},body:JSON.stringify(body)});
-const d=await r.json();message.textContent=d.message||'';await refresh();}
-document.getElementById('login').addEventListener('submit',async e=>{e.preventDefault();
-const button=document.getElementById('submit');button.disabled=true;
-try{await submit('website/api/login',{username:document.getElementById('username').value,
-password:document.getElementById('password').value});}catch{message.textContent='连接失败，请稍后重试';}
-finally{button.disabled=false;}});
-document.getElementById('logout').addEventListener('click',async()=>{try{await submit('website/api/logout',{});}catch{
-message.textContent='连接失败，请稍后重试';}});refresh().catch(()=>{status.textContent='无法读取状态';});
-async function submit51(url,body){const notice=document.getElementById('message51');notice.textContent='处理中…';
-const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Config-Token':secret},
-body:JSON.stringify(body)});const d=await r.json();notice.textContent=d.message||'';await refresh51();}
-document.getElementById('login51').addEventListener('submit',async e=>{e.preventDefault();
-const button=document.getElementById('submit51');button.disabled=true;
-try{await submit51('website/api/51/login',{username:document.getElementById('username51').value,
-password:document.getElementById('password51').value});}catch{document.getElementById('message51').textContent='连接失败，请稍后重试';}
-finally{button.disabled=false;}});
-document.getElementById('logout51').addEventListener('click',async()=>{try{await submit51('website/api/51/logout',{});}catch{
-document.getElementById('message51').textContent='连接失败，请稍后重试';}});
-refresh51().catch(()=>{document.getElementById('status51').textContent='无法读取状态';});
-async function refreshXj(){const r=await fetch('website/api/xj/status',{cache:'no-store',
-headers:{'X-Config-Token':secret}});const d=await r.json();
-if(!r.ok)throw new Error(d.message||'无法读取状态');
-document.getElementById('statusXj').textContent=d.loggedIn?'已登录：'+d.username:'未登录（可游客观看）';
-document.getElementById('usernameXj').value=d.username||'';
-document.getElementById('passwordXj').value=d.password||'';}
-async function submitXj(url,body){const notice=document.getElementById('messageXj');notice.textContent='处理中…';
-const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Config-Token':secret},
-body:JSON.stringify(body)});const d=await r.json();notice.textContent=d.message||'';await refreshXj();}
-document.getElementById('loginXj').addEventListener('submit',async e=>{e.preventDefault();
-const button=document.getElementById('submitXj');button.disabled=true;
-try{await submitXj('website/api/xj/login',{username:document.getElementById('usernameXj').value,
-password:document.getElementById('passwordXj').value});}catch{document.getElementById('messageXj').textContent='连接失败，请稍后重试';}
-finally{button.disabled=false;}});
-document.getElementById('logoutXj').addEventListener('click',async()=>{try{await submitXj('website/api/xj/logout',{});}catch{
-document.getElementById('messageXj').textContent='连接失败，请稍后重试';}});
-refreshXj().catch(()=>{document.getElementById('statusXj').textContent='无法读取状态';});
-async function refreshYg(){const r=await fetch('website/api/yg/status',{cache:'no-store',
-headers:{'X-Config-Token':secret}});const d=await r.json();
-if(!r.ok)throw new Error(d.message||'无法读取状态');
-document.getElementById('statusYg').textContent=d.loggedIn?'已登录：'+d.username:'未登录';
-document.getElementById('usernameYg').value=d.username||'';
-document.getElementById('passwordYg').value=d.password||'';}
-async function submitYg(url,body){const notice=document.getElementById('messageYg');notice.textContent='处理中…';
-const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Config-Token':secret},
-body:JSON.stringify(body)});const d=await r.json();notice.textContent=d.message||'';await refreshYg();}
-document.getElementById('loginYg').addEventListener('submit',async e=>{e.preventDefault();
-const button=document.getElementById('submitYg');button.disabled=true;
-try{await submitYg('website/api/yg/login',{username:document.getElementById('usernameYg').value,
-password:document.getElementById('passwordYg').value});}catch{document.getElementById('messageYg').textContent='连接失败，请稍后重试';}
-finally{button.disabled=false;}});
-document.getElementById('logoutYg').addEventListener('click',async()=>{try{await submitYg('website/api/yg/logout',{});}catch{
-document.getElementById('messageYg').textContent='连接失败，请稍后重试';}});
-refreshYg().catch(()=>{document.getElementById('statusYg').textContent='无法读取状态';});
-function connectAccount(suffix,path){
+function connectAccount(suffix,path,idleText){
  const status=document.getElementById('status'+suffix),notice=document.getElementById('message'+suffix);
  const username=document.getElementById('username'+suffix),password=document.getElementById('password'+suffix);
- async function refresh(){const r=await fetch('website/api/'+path+'/status',{cache:'no-store',
+ const base='website/api/'+(path?path+'/':'');
+ async function refresh(){const r=await fetch(base+'status',{cache:'no-store',
  headers:{'X-Config-Token':secret}});const d=await r.json();if(!r.ok)throw new Error(d.message||'无法读取状态');
- status.textContent=d.loggedIn?'已登录：'+d.username:'未登录';username.value=d.username||'';password.value=d.password||'';}
- async function submit(action,body){notice.textContent='处理中…';const r=await fetch('website/api/'+path+'/'+action,
+ status.textContent=d.loggedIn?'已登录：'+d.username:(idleText||'未登录');username.value=d.username||'';password.value=d.password||'';}
+ async function submit(action,body){notice.textContent='处理中…';const r=await fetch(base+action,
  {method:'POST',headers:{'Content-Type':'application/json','X-Config-Token':secret},body:JSON.stringify(body)});
  const d=await r.json();notice.textContent=d.message||'';await refresh();}
  document.getElementById('login'+suffix).addEventListener('submit',async e=>{e.preventDefault();
@@ -145,7 +78,7 @@ function connectAccount(suffix,path){
  try{await submit('logout',{});}catch{notice.textContent='连接失败，请稍后重试';}});
  refresh().catch(()=>{status.textContent='无法读取状态';});
 }
-connectAccount('Jd','jd');
+for(const [suffix,path,idle] of [['','','未登录'],['51','51','未登录'],['Xj','xj','未登录（可游客观看）'],['Yg','yg','未登录'],['Jd','jd','未登录']])connectAccount(suffix,path,idle);
 async function refreshFilter(){const r=await fetch('website/api/filter',{cache:'no-store',headers:{'X-Config-Token':secret}});
 const d=await r.json();if(!r.ok)throw new Error(d.message||'无法读取筛选设置');
 document.getElementById('strictFilter').checked=d.mode==='strict';}
@@ -202,105 +135,21 @@ export default {
             try { return reply.header('Cache-Control', 'no-store').send({ mode: await setContentFilterMode(request.body?.mode) }); }
             catch (error) { return reply.code(400).send({ message: String(error.message || '保存失败') }); }
         });
-        fastify.get('/website/api/status', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            const session = await savedSession();
-            return reply.header('Cache-Control', 'no-store').send({
-                loggedIn: !!session?.token, username: session?.username || '',
-                password: session?.password || '',
-            });
-        });
-        fastify.post('/website/api/login', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            try {
-                await loginChengguodj(request.body?.username, request.body?.password);
-                return reply.header('Cache-Control', 'no-store').send({ message: '登录成功' });
-            } catch (error) {
-                return reply.code(400).send({ message: String(error.message || '登录失败') });
-            }
-        });
-        fastify.post('/website/api/logout', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            await logoutChengguodj();
-            return reply.header('Cache-Control', 'no-store').send({ message: '已退出登录' });
-        });
-        fastify.get('/website/api/51/status', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            const session = await saved51Session();
-            return reply.header('Cache-Control', 'no-store').send({
-                loggedIn: !!session?.token, username: session?.username || '',
-                password: session?.password || '',
-            });
-        });
-        fastify.post('/website/api/51/login', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            try {
-                await login51(request.body?.username, request.body?.password);
-                return reply.header('Cache-Control', 'no-store').send({ message: '登录成功' });
-            } catch (error) {
-                return reply.code(400).send({ message: String(error.message || '登录失败') });
-            }
-        });
-        fastify.post('/website/api/51/logout', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            await logout51();
-            return reply.header('Cache-Control', 'no-store').send({ message: '已退出登录' });
-        });
-        fastify.get('/website/api/xj/status', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            const session = await savedXiangjiaoSession();
-            return reply.header('Cache-Control', 'no-store').send({
-                loggedIn: !!session?.access_token, username: session?.username || '',
-                password: session?.password || '',
-            });
-        });
-        fastify.post('/website/api/xj/login', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            try {
-                await loginXiangjiao(request.body?.username, request.body?.password);
-                return reply.header('Cache-Control', 'no-store').send({ message: '登录成功' });
-            } catch (error) {
-                return reply.code(400).send({ message: String(error.message || '登录失败') });
-            }
-        });
-        fastify.post('/website/api/xj/logout', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            await logoutXiangjiao();
-            return reply.header('Cache-Control', 'no-store').send({ message: '已退出登录' });
-        });
-        fastify.get('/website/api/yg/status', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            const session = await savedYeguodjSession();
-            return reply.header('Cache-Control', 'no-store').send({
-                loggedIn: !!session?.token, username: session?.username || '',
-                password: session?.password || '',
-            });
-        });
-        fastify.post('/website/api/yg/login', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            try {
-                await loginYeguodj(request.body?.username, request.body?.password);
-                return reply.header('Cache-Control', 'no-store').send({ message: '登录成功' });
-            } catch (error) {
-                return reply.code(400).send({ message: String(error.message || '登录失败') });
-            }
-        });
-        fastify.post('/website/api/yg/logout', async (request, reply) => {
-            if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
-            await logoutYeguodj();
-            return reply.header('Cache-Control', 'no-store').send({ message: '已退出登录' });
-        });
-        for (const [path, saved, login, logout] of [
-            ['jd', savedJavdaySession, loginJavday, logoutJavday],
+        for (const [prefix, saved, login, logout, tokenField] of [
+            ['', savedSession, loginChengguodj, logoutChengguodj, 'token'],
+            ['/51', saved51Session, login51, logout51, 'token'],
+            ['/xj', savedXiangjiaoSession, loginXiangjiao, logoutXiangjiao, 'access_token'],
+            ['/yg', savedYeguodjSession, loginYeguodj, logoutYeguodj, 'token'],
+            ['/jd', savedJavdaySession, loginJavday, logoutJavday, 'cookie'],
         ]) {
-            fastify.get(`/website/api/${path}/status`, async (request, reply) => {
+            fastify.get(`/website/api${prefix}/status`, async (request, reply) => {
                 if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
                 const session = await saved();
                 return reply.header('Cache-Control', 'no-store').send({
-                    loggedIn: !!session?.cookie, username: session?.username || '', password: session?.password || '',
+                    loggedIn: !!session?.[tokenField], username: session?.username || '', password: session?.password || '',
                 });
             });
-            fastify.post(`/website/api/${path}/login`, async (request, reply) => {
+            fastify.post(`/website/api${prefix}/login`, async (request, reply) => {
                 if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
                 try {
                     await login(request.body?.username, request.body?.password);
@@ -309,7 +158,7 @@ export default {
                     return reply.code(400).send({ message: String(error.message || '登录失败') });
                 }
             });
-            fastify.post(`/website/api/${path}/logout`, async (request, reply) => {
+            fastify.post(`/website/api${prefix}/logout`, async (request, reply) => {
                 if (!authorized(request)) return reply.code(403).send({ message: '配置页面已过期，请重新打开' });
                 await logout();
                 return reply.header('Cache-Control', 'no-store').send({ message: '已退出登录' });

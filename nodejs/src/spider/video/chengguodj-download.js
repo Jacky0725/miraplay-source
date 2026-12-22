@@ -1,6 +1,6 @@
 import { createDecipheriv, createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdtemp, open, rmdir, unlink } from 'node:fs/promises';
+import { mkdtemp, open, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'hls-parser';
@@ -104,7 +104,23 @@ function byteRange(value, size) {
     return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end ? { start, end } : null;
 }
 
+async function sweepStaleTempDirs() {
+    try {
+        const root = tmpdir();
+        const cutoff = Date.now() - LINK_LIFETIME;
+        for (const name of await readdir(root)) {
+            if (!name.startsWith('miraplay-chengguo-')) continue;
+            const full = join(root, name);
+            const info = await stat(full).catch(() => null);
+            if (info?.isDirectory() && info.mtimeMs < cutoff) {
+                await rm(full, { recursive: true, force: true }).catch(() => {});
+            }
+        }
+    } catch { /* ignore temp directory sweep errors */ }
+}
+
 export function registerChengguodjDownloads(fastify, headers) {
+    void sweepStaleTempDirs();
     const tickets = new Map();
     let busy = 0;
     const prepare = async (entry) => {
