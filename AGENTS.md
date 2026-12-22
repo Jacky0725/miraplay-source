@@ -19,12 +19,11 @@
 - 橙果短剧另有“MP4 下载”线路，由 `chengguodj-download.js` 使用站点下发的清单与密钥将 H.264/AAC TS 分片封装为 MP4，支持 HEAD 和单段 Range。文件在 MiraPlay 本机临时生成，首次请求须等待打包；本机服务需持续运行。
 - JAVDAY 的剧集页有两种播放结构：短剧页面提供 `.episode-btn[data-url]`，单条视频页面仅在内联播放器配置中提供 `url: '...m3u8'`。两种结构均需读取，且只接受 `javday.homes` 的 HLS 地址。公开内容不依赖登录。
 - 视频规则不调用各站的广告列表 API 或网页广告脚本，不将广告条目加入播放列表。上游若在正片 HLS 中拼接广告，不能仅凭规则可靠跳过。
-- 新增独立源为 `huangguodj.js`、`huangguojc.js`、`jinguodj.js`、`kuangbiaodj.js`、`lvguodj.js`、`yeshedj.js`、`dj2048.js`、`xiguadj.js`、`huangguotop.js`、`crdj91.js`、`youzidj.js`，统一在列表、详情与播放时调用内容筛选，并保留源站观看权限判断。新增源目前使用公开或游客会话，不把网站返回于详情中的受限媒体地址当作授权依据。
-- `xiguadj.js`（`xiguaai.net`）、`huangguotop.js`（`huangguotop.com`）与 `crdj91.js`（`91crdjai.com`）均在播放时调用 `POST /api/videos/:id/episodes/:ep/playback` 取址；`youzidj.js`（`youzidj.com`）使用 `/api/account/bootstrap` 游客会话与 `POST /api/playback/:videoId?mode=native` 取得 `/media/...` 清单及配套 Cookie。`8juzi.cc`（Cloudflare 403）与 `duanju.one`（DNS 无法解析）未接入。
+- 新增独立源为 `huangguodj.js`、`huangguojc.js`、`jinguodj.js`、`lvguodj.js`、`dj2048.js`、`xiguadj.js`、`huangguotop.js`、`crdj91.js`、`youzidj.js`，统一在列表、详情与播放时调用内容筛选，并保留源站观看权限判断。新增源目前使用公开或游客会话，不把网站返回于详情中的受限媒体地址当作授权依据。
+- `xiguadj.js`（`xiguaai.net`）、`huangguotop.js`（`huangguotop.com`）与 `crdj91.js`（`91crdjai.com`）均在播放时调用 `POST /api/videos/:id/episodes/:ep/playback` 取址，经 `cover-url.js` 将 `pic.hfdqcn.cn` 封面映射为 `imgpublic.ycomesc.live`，默认通过 `hls-proxy.js` 本机代理清单/密钥/分片（附带 `原站直连` 备用线路）；`youzidj.js`（`youzidj.com`）使用 `/api/account/bootstrap` 游客会话与 `POST /api/playback/:videoId?mode=native` 取得 `/media/...` 清单及配套 Cookie。`8juzi.cc` 与 `duanju.one` 均受 Cloudflare 403 验证拦截，未接入。
 - 黄果短剧以官方发布页 `huangguotv.github.io` 公布的 `huangguoai.com` 与动态线路为依据；新线路先验证品牌与页面结构，不依赖第三方 Workers 解析密钥。`huangguo-edge.js` 仅实现网站公开的临时 P-256/HKDF/AES-GCM 播放传输协议，调用选集 `/playback`，不调用付费、解锁或广告接口；会话与密钥只留内存。
 - 黄果短剧场是 `huangguo.video` 的另一种 HTML 结构，不将不同域名或“黄果”名称自动视为同一套规则。其访问 403 的当前环境限制尚待客户端验证。
-- 狂飙以当前 `episode.watch` 的 `index` 参数和响应 `episode.hlsUrl` 为准，不拼接 CDN 路径、不以预告片地址替代所选正片。要求网站专用播放会话、会员或解锁时返回明确错误。夜社从公开短地址发现站点，静态解码 Base64 与 JSON 页面，不执行网页脚本、不将相关推荐混入选集。
-- 狂飙与 2048 当前未确认匹配其短剧目录的搜索接口，因此 `searchable` 和 `quickSearch` 为 0，不以单页标题过滤冒充全站搜索。
+- 2048 当前未确认匹配其短剧目录的搜索接口，因此 `searchable` 和 `quickSearch` 为 0，不以单页标题过滤冒充全站搜索。狂飙短剧（`kuangbiaodj.js`）与夜社短剧（`yeshedj.js`）已移除。
 - `nodejs/src/spider/video/settings.js` 注册独立的 `配置|中心` 站点，并通过 MiraPlay 的 `openInternalWebview` 动作打开本机配置页。新影视源作为独立 spider 添加到 `nodejs/src/router.js` 的 `spiders` 数组。
 - `nodejs/src/settings/credentials.js` 处理橙果短剧登录。按用户明确要求，本机数据库明文保存用户名、密码和网站返回的令牌，配置页明文显示密码；公开源码只含网站自身公开发布的协议参数，不得写入用户凭据。返回密码的本机状态接口必须校验配置页令牌，并禁止缓存。
 - 规则通过 Fastify 注册 `/init`、`/home`、`/category`、`/detail`、`/play`、`/search`。

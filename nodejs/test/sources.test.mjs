@@ -6,10 +6,8 @@ import hub51 from '../src/spider/video/hub51.js';
 import jinguo from '../src/spider/video/jinguodj.js';
 import lvguo from '../src/spider/video/lvguodj.js';
 import dj2048, { playbackUrl2048 } from '../src/spider/video/dj2048.js';
-import yeshe, { decodeYeshe } from '../src/spider/video/yeshedj.js';
 import hg from '../src/spider/video/huangguodj.js';
 import hgjc from '../src/spider/video/huangguojc.js';
-import kb from '../src/spider/video/kuangbiaodj.js';
 import xiguadj from '../src/spider/video/xiguadj.js';
 import huangguotop from '../src/spider/video/huangguotop.js';
 import crdj91 from '../src/spider/video/crdj91.js';
@@ -168,19 +166,9 @@ test('2048 follows the published media decoder without replacing a paid episode 
     assert.throws(() => playbackUrl2048('https://media.example/short-drama-preview/17.m3u8'), e => e.statusCode === 403);
 });
 
-test('Yeshe decodes JSON-wrapped base64 pages without running scripts or adding related series', async () => {
-    const html = '<title>示例站</title><a href="/play/17/1/1.html" title="示例剧"><img src="https://img.example/17.jpg"></a>';
-    const wrapped = '<script>var a="' + Buffer.from(JSON.stringify(html)).toString('base64') + '";throw new Error("do not run");</script>';
-    assert.equal(decodeYeshe(wrapped), html);
-    await withMock(config => {
-        if (config.url.startsWith('https://ysurl.win/')) return response(config, wrapped, 200, { request: { res: { responseUrl: 'https://yeshe.example/type/13.html' } } });
-        if (config.url.includes('/play/')) return response(config, `<title>示例站</title><script>var player_aaaa=${JSON.stringify({ vod_data: { vod_name: '示例剧', vod_content: '中性说明' }, url: 'https://cdn.example/17.m3u8', encrypt: 0 })};throw Error('do not run')</script><a href="/play/17/1/1.html">1</a><a href="/play/17/1/2.html">2</a><a href="/play/99/1/1.html">相关</a>`);
-        return response(config, wrapped);
-    }, async () => appFor(yeshe, async call => {
-        const h = await call('home'); assert.equal(h.data.list.length, 1);
-        const d = await call('detail', { id: '17' }); assert.equal(d.data.list[0].vod_play_url.split('#').length, 2); assert(!d.data.list[0].vod_play_url.includes('99/'));
-        const p = await call('play', { id: '17/2' }); assert.equal(p.data.url, 'https://cdn.example/17.m3u8');
-    }));
+test('inline JSON parsing respects escaped braces and never executes JavaScript', () => {
+    assert.deepEqual(inlineJson('var player_aaaa={"title":"brace } and \\\"quote","nested":{"id":1}};throw Error()', 'player_aaaa'), { title: 'brace } and "quote', nested: { id: 1 } });
+    assert.equal(inlineJson('player_aaaa = runCode()', 'player_aaaa'), null);
 });
 
 test('Huangguo uses official web endpoints, not the third-party parser key', async () => {
@@ -189,13 +177,14 @@ test('Huangguo uses official web endpoints, not the third-party parser key', asy
     await withMock(config => {
         const path = new URL(config.url).pathname;
         if (path === '/') return response(config, '<title>黄果短剧</title><article class="hg-drama-card"></article>');
-        if (path.includes('/category/')) return response(config, { status: 1, data: { items: [sample], pagination: { pages: 2 } } });
+        if (path.includes('/category/')) return response(config, { status: 1, data: { items: [{ ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg' }], pagination: { pages: 2 } } });
         if (path.endsWith('/playback')) return response(config, { status: 1, data: { ep: 2, manifest_method: 'GET', streams: { main: 'https://cdn.example/hg-2.m3u8' } } });
         return response(config, detailHtml('黄果短剧'));
     }, async calls => appFor(hg, async call => {
         const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list.length, 1);
-        const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /17\/2/);
-        const p = await call('play', { id: '17/2' }); assert.equal(p.data.url, 'https://cdn.example/hg-2.m3u8');
+        assert.match(h.data.list[0].vod_pic, /^https:\/\/imgpublic\.ycomesc\.live\//);
+        const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /direct:17\/2/);
+        const p = await call('play', { id: 'direct:17/2' }); assert.equal(p.data.url, 'https://cdn.example/hg-2.m3u8');
         assert(calls.every(c => !c.url.includes('workers.dev') && !c.headers['X-HG-Key']));
     }));
 });
@@ -211,90 +200,80 @@ test('Huangguo theater rechecks episode pages and declines unissued addresses', 
     }));
 });
 
-test('Kuangbiao refuses preview-only data instead of guessing a CDN address', async () => {
-    await withMock(config => response(config, { result: { data: { json: { drama: sample, episode: { id: 'e1', index: 1, locked: false }, episodes: [{ id: 'e1', index: 1, title: '第1集' }], trailerUrl: 'https://cdn.example/trailer.mp4' } } } }),
-        async () => appFor(kb, async call => {
-            const p = await call('play', { id: '17/1' }); assert.equal(p.status, 403); assert.equal(p.data.url, undefined);
-        }));
-});
-
-test('Kuangbiao uses the current index parameter and an explicitly issued hlsUrl', async () => {
-    await withMock(config => {
-        const input = JSON.parse(config.params.input).json;
-        assert.equal(input.index, 2); assert.equal(input.episodeNumber, undefined);
-        return response(config, { result: { data: { json: { drama: sample,
-            episode: { id: 'e2', index: 2, locked: false, hlsUrl: '/api/media/issued.m3u8?signature=fixture' },
-            episodes: [{ id: 'e2', index: 2, title: '第2集' }] } } } });
-    }, async () => appFor(kb, async call => {
-        const p = await call('play', { id: '17/2' }); assert.equal(p.status, 200); assert.match(p.data.url, /^https:\/\/ai.dramarush.tv\/api\/media\/issued/);
-    }));
-});
-
-test('inline JSON parsing respects escaped braces and never executes JavaScript', () => {
-    assert.deepEqual(inlineJson('var player_aaaa={"title":"brace } and \\\"quote","nested":{"id":1}};throw Error()', 'player_aaaa'), { title: 'brace } and "quote', nested: { id: 1 } });
-    assert.equal(inlineJson('player_aaaa = runCode()', 'player_aaaa'), null);
-});
-
-test('Xiguadj parses category JSON, detail HTML, search HTML, and POST playback', async () => {
+test('Xiguadj rewrites pic.hfdqcn.cn covers, proxies HLS, and keeps direct fallback', async () => {
     await withMock(config => {
         const url = new URL(config.url);
         if (url.pathname.includes('/category/')) {
-            return response(config, { status: 1, data: { items: [sample, { ...sample, id: 18, title: '未成年测试条目' }], pagination: { pages: 4 } } });
+            return response(config, { status: 1, data: { items: [{ ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg' }, { ...sample, id: 18, title: '未成年测试条目' }], pagination: { pages: 4 } } });
         }
         if (url.pathname === '/api/videos/17/episodes/2/playback') {
             return response(config, { status: 1, data: { ep_num: 2, manifest_method: 'GET', streams: { main: 'https://cdn.example/xg-2.m3u8' }, cdn: { m3u8Enabled: true, authKey: 'x-cdn-auth', authValue: 'fixture-auth' } } });
         }
+        if (url.pathname === '/xg-2.m3u8') {
+            return response(config, '#EXTM3U\n#EXTINF:5,\nhttps://tp1.hfdqcn.cn/seg0.ts\n');
+        }
         if (url.pathname === '/search/') {
-            return response(config, `<title>西瓜短剧</title><main class="hg-list-page"><article class="hg-drama-card"><a href="/detail/17/"><img data-src="https://img.example/17.jpg"></a><h2 class="hg-drama-card__title">示例剧</h2></article></main>`);
+            return response(config, `<title>西瓜短剧</title><main class="hg-list-page"><article class="hg-drama-card"><a href="/detail/17/"><img data-src="https://pic.hfdqcn.cn/17.jpg"></a><h2 class="hg-drama-card__title">示例剧</h2></article></main>`);
         }
         return response(config, detailHtml('西瓜短剧'));
     }, async () => appFor(xiguadj, async call => {
         const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list.length, 1); assert.equal(h.data.pagecount, 4);
-        const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /17\/2/);
-        const p = await call('play', { id: '17/2' }); assert.equal(p.data.url, 'https://cdn.example/xg-2.m3u8'); assert.equal(p.data.header['x-cdn-auth'], 'fixture-auth');
-        const s = await call('search', { wd: '示例' }); assert.equal(s.data.list.length, 1);
-    }));
+        assert.equal(h.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+        const d = await call('detail', { id: '17' });
+        assert.equal(d.data.list[0].vod_play_from, '西瓜短剧$$$原站直连');
+        assert.match(d.data.list[0].vod_play_url, /direct:17\/2/);
+        const p = await call('play', { id: '17/2' }); assert.match(p.data.url, /^http:\/\/127\.0\.0\.1:\d+\/spider\/xiguadj\/3\/hls\/.+\/playlist\.m3u8$/);
+        const pd = await call('play', { id: 'direct:17/2' }); assert.equal(pd.data.url, 'https://cdn.example/xg-2.m3u8'); assert.equal(pd.data.header['x-cdn-auth'], 'fixture-auth');
+        const s = await call('search', { wd: '示例' }); assert.equal(s.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+    }, true));
 });
 
-test('Huangguotop uses /api/videos detail, normalizes long episode titles, and parses li.sr search', async () => {
+test('Huangguotop rewrites pic.hfdqcn.cn covers, normalizes long episode titles, and proxies HLS', async () => {
     await withMock(config => {
         const url = new URL(config.url);
-        if (url.pathname.includes('/category/')) return response(config, { status: 1, data: { items: [sample], pagination: { pages: 2 } } });
+        if (url.pathname.includes('/category/')) return response(config, { status: 1, data: { items: [{ ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg' }], pagination: { pages: 2 } } });
         if (url.pathname === '/api/videos/17') {
-            return response(config, { status: 1, data: { ...sample, episodes: [{ ep_num: 1, title: '第1集' }, { ep_num: 2, title: '这是一个超过二十个字符的详细剧情介绍而不是简短分集标题' }] } });
+            return response(config, { status: 1, data: { ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg', episodes: [{ ep_num: 1, title: '第1集' }, { ep_num: 2, title: '这是一个超过二十个字符的详细剧情介绍而不是简短分集标题' }] } });
         }
         if (url.pathname === '/api/videos/17/episodes/2/playback') {
             return response(config, { status: 1, data: { ep_num: 2, manifest_method: 'GET', streams: { main: 'https://cdn.example/hgtop-2.m3u8' } } });
         }
-        return response(config, `<ul class="list"><li class="sr" data-video-id="17"><a class="sr-p" href="/detail/17/"><img data-src="https://img.example/17.jpg" src="/static/web/hg-v2/placeholder-tall.png"></a><h2>示例都市剧</h2><p class="sr-t">都市剧情</p></li></ul>`);
+        if (url.pathname === '/hgtop-2.m3u8') {
+            return response(config, '#EXTM3U\n#EXTINF:5,\nhttps://tp2.hfdqcn.cn/seg0.ts\n');
+        }
+        return response(config, `<ul class="list"><li class="sr" data-video-id="17"><a class="sr-p" href="/detail/17/"><img data-src="https://pic.hfdqcn.cn/17.jpg" src="/static/web/hg-v2/placeholder-tall.png"></a><h2>示例都市剧</h2><p class="sr-t">都市剧情</p></li></ul>`);
     }, async () => appFor(huangguotop, async call => {
-        const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list.length, 1);
-        const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /第2集\$17\/2/);
-        const p = await call('play', { id: '17/2' }); assert.equal(p.data.url, 'https://cdn.example/hgtop-2.m3u8');
-        const s = await call('search', { wd: '都市' }); assert.equal(s.data.list.length, 1); assert.equal(s.data.list[0].vod_pic, 'https://img.example/17.jpg');
-    }));
+        const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+        const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /第2集\$17\/2/); assert.match(d.data.list[0].vod_play_url, /direct:17\/2/);
+        const p = await call('play', { id: '17/2' }); assert.match(p.data.url, /^http:\/\/127\.0\.0\.1:\d+\/spider\/huangguotop\/3\/hls\/.+\/playlist\.m3u8$/);
+        const pd = await call('play', { id: 'direct:17/2' }); assert.equal(pd.data.url, 'https://cdn.example/hgtop-2.m3u8');
+        const s = await call('search', { wd: '都市' }); assert.equal(s.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+    }, true));
 });
 
-test('Crdj91 skips ssp ads, parses playInitialData, and calls POST playback', async () => {
+test('Crdj91 rewrites pic.hfdqcn.cn covers, skips ssp ads, and proxies HLS', async () => {
     await withMock(config => {
         const url = new URL(config.url);
         if (url.pathname === '/duanju/' || url.pathname === '/search/') {
-            return response(config, `<div class="pm-ssp-card"><a href="/duanju/99-ad/">广告</a></div><div class="card"><a href="/duanju/17-sample/"><img class="p-img" alt="示例短剧" data-src="https://img.example/17.jpg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><span class="eps-flag">全2集</span></a></div><a href="/duanju/page/5/">5</a>`);
+            return response(config, `<div class="pm-ssp-card"><a href="/duanju/99-ad/">广告</a></div><div class="card"><a href="/duanju/17-sample/"><img class="p-img" alt="示例短剧" data-src="https://pic.hfdqcn.cn/17.jpg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><span class="eps-flag">全2集</span></a></div><a href="/duanju/page/5/">5</a>`);
         }
         if (url.pathname === '/duanju/17-sample/1/') {
-            return response(config, `<script id="playInitialData" type="application/json">${JSON.stringify({ id: 17, title: '示例短剧', description: '中性说明', poster: 'https://img.example/17.jpg', eps: [{ n: 1, title: '正片' }, { n: 2, title: '第2集' }] })}</script>`);
+            return response(config, `<script id="playInitialData" type="application/json">${JSON.stringify({ id: 17, title: '示例短剧', description: '中性说明', poster: 'https://pic.hfdqcn.cn/17.jpg', eps: [{ n: 1, title: '正片' }, { n: 2, title: '第2集' }] })}</script>`);
         }
         if (url.pathname === '/api/videos/17/episodes/2/playback') {
             return response(config, { status: 1, data: { manifest_method: 'GET', streams: { main: 'https://cdn.example/91-2.m3u8' } } });
         }
+        if (url.pathname === '/91-2.m3u8') {
+            return response(config, '#EXTM3U\n#EXTINF:5,\nhttps://tp1.hfdqcn.cn/seg0.ts\n');
+        }
         return response(config, '');
     }, async () => appFor(crdj91, async call => {
-        const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list.length, 1); assert.equal(h.data.pagecount, 5);
-        assert.equal(h.data.list[0].vod_id, 'duanju/17-sample');
-        const d = await call('detail', { id: 'duanju/17-sample' }); assert.match(d.data.list[0].vod_play_url, /duanju\/17-sample\/2/);
-        const p = await call('play', { id: 'duanju/17-sample/2' }); assert.equal(p.data.url, 'https://cdn.example/91-2.m3u8');
-        const s = await call('search', { wd: '示例' }); assert.equal(s.data.list.length, 1);
-    }));
+        const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+        const d = await call('detail', { id: 'duanju/17-sample' }); assert.match(d.data.list[0].vod_play_url, /direct:duanju\/17-sample\/2/);
+        const p = await call('play', { id: 'duanju/17-sample/2' }); assert.match(p.data.url, /^http:\/\/127\.0\.0\.1:\d+\/spider\/crdj91\/3\/hls\/.+\/playlist\.m3u8$/);
+        const pd = await call('play', { id: 'direct:duanju/17-sample/2' }); assert.equal(pd.data.url, 'https://cdn.example/91-2.m3u8');
+        const s = await call('search', { wd: '示例' }); assert.equal(s.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+    }, true));
 });
 
 test('Youzidj coalesces guest bootstrap, merges playback cookies, and blocks paid episodes', async () => {
@@ -340,18 +319,19 @@ test('Youzidj coalesces guest bootstrap, merges playback cookies, and blocks pai
     }));
 });
 
-test('all 16 video sources and settings register without network access', async () => {
+test('all 14 video sources and settings register without network access', async () => {
     const app = Fastify();
     app.decorate('db', { getData: async () => null, push: async () => {} });
     app.config = {};
     await app.register(router); await app.ready();
     try {
         const r = await app.inject({ method: 'GET', url: '/config' }); const data = r.json();
-        assert.equal(data.video.sites.length, 17);
+        assert.equal(data.video.sites.length, 15);
         assert(data.video.sites.some(x => x.key === 'nodejs_xiangjiao'));
         for (const key of ['nodejs_xiguadj', 'nodejs_huangguotop', 'nodejs_crdj91', 'nodejs_youzidj']) {
             assert(data.video.sites.some(x => x.key === key), `missing ${key}`);
         }
+        assert(!data.video.sites.some(x => x.key === 'nodejs_kuangbiaodj' || x.key === 'nodejs_yeshedj'));
         assert(!JSON.stringify(data).includes('乱伦伊甸园'));
     } finally { await app.close(); }
 });

@@ -84,7 +84,7 @@
 
 ## 关键入口
 
-- `nodejs/src/router.js`：配置中心与十六个影视源注册（含新增西瓜短剧 `xiguadj.js`、黄果短剧榜 `huangguotop.js`、91成人短剧 `crdj91.js`、柚子短剧 `youzidj.js`；`8juzi.cc` 因 Cloudflare 403、`duanju.one` 因 DNS ENOENT 未接入）。
+- `nodejs/src/router.js`：配置中心与十四个影视源注册（含西瓜短剧 `xiguadj.js`、黄果短剧榜 `huangguotop.js`、91成人短剧 `crdj91.js`、柚子短剧 `youzidj.js`；已移除狂飙短剧 `kuangbiaodj.js` 与夜社短剧 `yeshedj.js`；`8juzi.cc` 与 `duanju.one` 均因 Cloudflare 403 验证未接入）。
 - `nodejs/src/spider/video/hub51.js`、`nodejs/src/settings/hub51-credentials.js`：51 新站与登录协议。
 - `nodejs/src/spider/video/hls-proxy.js`：共享兼容清单、密钥、分片与刷新逻辑。
 - `nodejs/src/spider/video/xiangjiao.js`、`nodejs/src/settings/xiangjiao-credentials.js`：香蕉目录、账号与媒体兼容。

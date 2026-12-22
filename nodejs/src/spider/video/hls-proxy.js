@@ -149,7 +149,7 @@ export function registerHlsProxy(fastify, headers) {
         const url = Number.isInteger(index) && entry?.media?.segments?.[index];
         if (!url || entry.expiresAt <= Date.now()) return reply.code(404).send();
         entry.expiresAt = Date.now() + entry.lifetime;
-        return streamSegment(request, reply, url, headers, entry.refresh ? async () => {
+        return streamSegment(request, reply, url, entry.headers || headers, entry.refresh ? async () => {
             const before = entry.media;
             // Another failed segment may already have refreshed this manifest.
             if (before.segments[index] !== url) return before.segments[index];
@@ -176,9 +176,10 @@ export function registerHlsProxy(fastify, headers) {
 
         const id = randomUUID();
         const base = `http://127.0.0.1:${port}${request.server.prefix}/hls/${id}`;
-        const entry = { load: () => loadPlaylist(url, base, headers, options) };
+        const entryHeaders = options.headers ? { ...headers, ...options.headers } : headers;
+        const entry = { headers: entryHeaders, load: () => loadPlaylist(url, base, entryHeaders, options) };
         if (options.refreshUrl) {
-            entry.refresh = async () => loadPlaylist(await options.refreshUrl(), base, headers, options);
+            entry.refresh = async () => loadPlaylist(await options.refreshUrl(), base, entryHeaders, options);
             entry.load = async () => {
                 try { return await loadPlaylist(url, base, headers, options); }
                 catch (error) {

@@ -1,9 +1,12 @@
 import * as cheerio from 'cheerio';
 import { allowedAdultMetadata } from './content-filter.js';
+import { publicCover } from './cover-url.js';
+import { registerHlsProxy } from './hls-proxy.js';
 import { allowed, detailResult, fetchSource, httpUrl, itemId, pageNumber, registerSource, sourceError, UA } from './source-utils.js';
 
 const NAME = '91成人短剧';
 const SITE = 'https://91crdjai.com';
+const PLAY_HEADERS = { Referer: `${SITE}/`, 'User-Agent': UA };
 const CHANNELS = [
     ['duanju', '短剧'],
     ['manju', '漫剧'],
@@ -27,7 +30,7 @@ function parseCards($) {
         const container = link.closest('article, li, .card, .video-card, div');
         const img = container.find('img.p-img, img').first();
         const rawSrc = img.attr('data-src') || img.attr('src') || '';
-        const vodPic = rawSrc.startsWith('data:') ? '' : httpUrl(rawSrc, SITE);
+        const vodPic = rawSrc.startsWith('data:') ? '' : publicCover(rawSrc, SITE);
         const title = img.attr('alt')?.trim()
             || container.find('h2, h3, .title, .name').first().text().trim()
             || link.attr('title')?.trim()
@@ -80,79 +83,109 @@ async function getDetail(vodId) {
     return { data, eps, numericId };
 }
 
-export default registerSource({ key: 'crdj91', name: NAME }, {
-    home: async () => ({
-        class: CHANNELS.map(([type_id, type_name]) => ({ type_id, type_name })),
-        ...(await catalog('duanju', 1)),
-    }),
-    category: (request) => {
-        const id = itemId(request);
-        return CHANNELS.some(([key]) => key === id)
-            ? catalog(id, pageNumber(request))
-            : { page: 1, pagecount: 1, list: [] };
-    },
-    detail: async (request) => {
-        const id = itemId(request);
-        if (!ITEM_PATH.test(id)) return { list: [] };
-        const { data, eps } = await getDetail(id);
-        return detailResult(
-            NAME,
-            id,
-            { title: data.title, description: data.description },
-            eps.map((ep) => {
-                const n = Number(ep.n);
-                const rawTitle = String(ep.title || '').trim();
-                return { id: `${id}/${n}`, title: rawTitle && rawTitle.length <= 20 ? rawTitle : `第${n}集` };
+function withDirectLine(result) {
+    const item = result.list?.[0];
+    if (!item?.vod_play_url) return result;
+    const directUrl = item.vod_play_url.split('#').map((entry) => {
+        const cut = entry.indexOf('$');
+        return cut < 0 ? entry : `${entry.slice(0, cut + 1)}direct:${entry.slice(cut + 1)}`;
+    }).join('#');
+    return { list: [{ ...item, vod_play_from: `${NAME}$$$原站直连`, vod_play_url: `${item.vod_play_url}$$$${directUrl}` }] };
+}
+
+async function fetchPlayback(numericId, ep) {
+    const response = await fetchSource(NAME, `${SITE}/api/videos/${numericId}/episodes/${ep}/playback`, {
+        method: 'POST',
+        data: {},
+        maxRedirects: 0,
+        headers: { Referer: `${SITE}/`, Accept: 'application/json', 'Content-Type': 'application/json' },
+    });
+    const media = response.data?.data;
+    if (Number(response.data?.status) !== 1 || !media) {
+        throw sourceError(NAME, '网站未授权该集播放', 403);
+    }
+    if (media.manifest_method !== 'GET') throw sourceError(NAME, '站点返回了暂不支持的媒体请求方式');
+    const url = [media.streams?.main, media.streams?.hevc].map((x) => httpUrl(x)).find(Boolean);
+    if (!url) throw sourceError(NAME, '该集未返回公开播放地址，请在原站检查登录或解锁要求', 403);
+    const cdn = media.cdn || {};
+    const auth = cdn.m3u8Enabled && /^[A-Za-z0-9-]+$/.test(cdn.authKey || '') && typeof cdn.authValue === 'string'
+        ? { [cdn.authKey]: cdn.authValue }
+        : {};
+    return { url, header: { ...PLAY_HEADERS, ...auth } };
+}
+
+export default {
+    meta: { key: 'crdj91', name: NAME, type: 3, searchable: 1, quickSearch: 1 },
+    api: async (fastify) => {
+        const proxyHls = registerHlsProxy(fastify, PLAY_HEADERS);
+        await registerSource({ key: 'crdj91', name: NAME }, {
+            home: async () => ({
+                class: CHANNELS.map(([type_id, type_name]) => ({ type_id, type_name })),
+                ...(await catalog('duanju', 1)),
             }),
-            httpUrl(data.poster, SITE),
-        );
+            category: (request) => {
+                const id = itemId(request);
+                return CHANNELS.some(([key]) => key === id)
+                    ? catalog(id, pageNumber(request))
+                    : { page: 1, pagecount: 1, list: [] };
+            },
+            detail: async (request) => {
+                const id = itemId(request);
+                if (!ITEM_PATH.test(id)) return { list: [] };
+                const { data, eps } = await getDetail(id);
+                return withDirectLine(detailResult(
+                    NAME,
+                    id,
+                    { title: data.title, description: data.description },
+                    eps.map((ep) => {
+                        const n = Number(ep.n);
+                        const rawTitle = String(ep.title || '').trim();
+                        return { id: `${id}/${n}`, title: rawTitle && rawTitle.length <= 20 ? rawTitle : `第${n}集` };
+                    }),
+                    publicCover(data.poster, SITE),
+                ));
+            },
+            play: async (request) => {
+                const raw = itemId(request);
+                const direct = raw.startsWith('direct:');
+                const match = raw.replace(/^direct:/, '').match(/^((?:duanju|manju|zhenrenju|shipin)\/(\d+)-[a-zA-Z0-9_-]+)\/([1-9]\d*)$/);
+                if (!match) return { parse: 0, url: '' };
+                const [, vodId, numericId, ep] = match;
+                const { data, eps } = await getDetail(vodId);
+                if (!allowed({ title: data.title, description: data.description }) ||
+                    !eps.some((item) => Number(item.n) === Number(ep))) {
+                    return { parse: 0, url: '' };
+                }
+                const { url, header } = await fetchPlayback(numericId, ep);
+                if (!direct && new URL(url).pathname.toLowerCase().endsWith('.m3u8')) {
+                    const local = await proxyHls(url, request, {
+                        headers: header,
+                        refreshUrl: async () => (await fetchPlayback(numericId, ep)).url,
+                    });
+                    if (local !== url) return { parse: 0, url: local };
+                }
+                return { parse: 0, url, header };
+            },
+            search: async (request) => {
+                const keyword = String(request.body?.wd || '').trim();
+                const page = pageNumber(request);
+                if (!keyword || !allowedAdultMetadata(keyword)) return { page, pagecount: 1, list: [] };
+                const response = await fetchSource(NAME, `${SITE}/search/`, {
+                    params: { keyword, page },
+                    maxRedirects: 0,
+                    responseType: 'text',
+                    headers: { Referer: `${SITE}/`, Accept: 'text/html' },
+                });
+                const $ = cheerio.load(response.data);
+                let pagecount = page;
+                $('a[href*="page="]').each((_i, n) => {
+                    const value = httpUrl($(n).attr('href'), SITE);
+                    if (!value) return;
+                    const p = Number(new URL(value).searchParams.get('page'));
+                    if (Number.isSafeInteger(p) && p > 0) pagecount = Math.max(pagecount, p);
+                });
+                return { page, pagecount, list: parseCards($) };
+            },
+        }).api(fastify);
     },
-    play: async (request) => {
-        const match = itemId(request).match(/^((?:duanju|manju|zhenrenju|shipin)\/(\d+)-[a-zA-Z0-9_-]+)\/([1-9]\d*)$/);
-        if (!match) return { parse: 0, url: '' };
-        const [, vodId, numericId, ep] = match;
-        const { data, eps } = await getDetail(vodId);
-        if (!allowed({ title: data.title, description: data.description }) ||
-            !eps.some((item) => Number(item.n) === Number(ep))) {
-            return { parse: 0, url: '' };
-        }
-        const response = await fetchSource(NAME, `${SITE}/api/videos/${numericId}/episodes/${ep}/playback`, {
-            method: 'POST',
-            data: {},
-            maxRedirects: 0,
-            headers: { Referer: `${SITE}/`, Accept: 'application/json', 'Content-Type': 'application/json' },
-        });
-        const media = response.data?.data;
-        if (Number(response.data?.status) !== 1 || !media) {
-            throw sourceError(NAME, '网站未授权该集播放', 403);
-        }
-        if (media.manifest_method !== 'GET') throw sourceError(NAME, '站点返回了暂不支持的媒体请求方式');
-        const url = [media.streams?.main, media.streams?.hevc].map((x) => httpUrl(x)).find(Boolean);
-        if (!url) throw sourceError(NAME, '该集未返回公开播放地址，请在原站检查登录或解锁要求', 403);
-        const cdn = media.cdn || {};
-        const auth = cdn.m3u8Enabled && /^[A-Za-z0-9-]+$/.test(cdn.authKey || '') && typeof cdn.authValue === 'string'
-            ? { [cdn.authKey]: cdn.authValue }
-            : {};
-        return { parse: 0, url, header: { Referer: `${SITE}/`, 'User-Agent': UA, ...auth } };
-    },
-    search: async (request) => {
-        const keyword = String(request.body?.wd || '').trim();
-        const page = pageNumber(request);
-        if (!keyword || !allowedAdultMetadata(keyword)) return { page, pagecount: 1, list: [] };
-        const response = await fetchSource(NAME, `${SITE}/search/`, {
-            params: { keyword, page },
-            maxRedirects: 0,
-            responseType: 'text',
-            headers: { Referer: `${SITE}/`, Accept: 'text/html' },
-        });
-        const $ = cheerio.load(response.data);
-        let pagecount = page;
-        $('a[href*="page="]').each((_i, n) => {
-            const value = httpUrl($(n).attr('href'), SITE);
-            if (!value) return;
-            const p = Number(new URL(value).searchParams.get('page'));
-            if (Number.isSafeInteger(p) && p > 0) pagecount = Math.max(pagecount, p);
-        });
-        return { page, pagecount, list: parseCards($) };
-    },
-});
+};
