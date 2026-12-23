@@ -1,61 +1,74 @@
-# MiraPlay 橙果短剧接口
+# MiraPlay CatPawOpen 多站点影视源
 
-本仓库提供供 MiraPlay 使用的 CatPawOpen Node.js 接口。
+本仓库提供供 MiraPlay 使用的 CatPawOpen Node.js 多站点聚合源（当前包含 **14 个独立影视源** 与 **1 个配置中心**），同时附带可用于 NAS 自托管的 TVBox HTTP 接口。
 
 ## 使用地址
 
-GitHub Pages 发布完成后，在 MiraPlay 添加 **CatPawOpen 源**，填写：
+在 MiraPlay 中添加 **CatPawOpen 源**，填写：
 
 `https://jacky0725.github.io/miraplay-source/index.js.md5`
 
-## 更新规则
+若更新后仍显示旧内容，先在 MiraPlay 应用内清理缓存并重载。
 
-修改 `nodejs/src/spider/video/chengguodj.js` 并提交到 `main`。GitHub Actions 会自动重新编译 `index.js`、生成对应的 MD5 文件并发布到 GitHub Pages。MiraPlay 中使用上面的固定地址；若重载后仍显示旧内容，先在应用内清理缓存。
+## 当前已接入站点
 
-主要功能：分类、首页列表、搜索、详情、选集和 HLS 播放。播放页的链接带时效参数，因此每次播放会重新读取。
+| 名称 | 标识 (`key`) | 对应站点 / 说明 |
+| --- | --- | --- |
+| **配置\|中心** | `baseset` | 本机 Webview 配置页，管理 5 个站点账号与“严格筛选”开关。 |
+| **橙果短剧** | `chengguodj` | 支持官方线路发现、`dj-`/`web-` 剧集编号、本机 HLS 代理（去水印标签）、原站直连与 **MP4 下载** 线路（临时链接 1 小时有效、文件暂存 10 分钟，需保持应用运行）；支持配置中心登录。 |
+| **51短剧** | `hub51` | 已适配 `51djweb.com` 新站接口与 Bearer 登录，封面映射至公开域名 `imgpublic.ycomesc.live`；旧选集须刷新详情；支持配置中心登录。 |
+| **香蕉短剧** | `xiangjiao` | `xiangjiaoai.ai`，支持游客会话与账号登录（登录与注册共用同一接口），本机代理兼容 `data:` 内嵌 AES-128 密钥的 HLS 清单（分片直连 CDN，清单/密钥缓存 4 小时）。 |
+| **野果短剧** | `yeguodj` | `yeguodj.com`，封面走本机缩略图代理（优先 `imgpublic.ycomesc.live`，失败自动 AES-128-CBC 解码并压缩，已兼容 `pic.biacea.cn` 等域名）；默认本机 HLS 代理（活跃续期与过期重签）+ 原站直连；支持配置中心登录。 |
+| **JAVDAY** | `javday` | `javday.app`，公开内容无需登录，支持配置中心可选登录（遇验证码会提示）；在列表、详情与播放三处应用内容筛选。 |
+| **黄果短剧** | `huangguodj` | 从官方发布页 `huangguotv.github.io` 发现线路并使用站点公开临时加密播放协议；`pic.hfdqcn.cn` 封面映射至 `imgpublic.ycomesc.live`，默认本机 HLS 代理 + 原站直连。 |
+| **黄果短剧场** | `huangguojc` | `huangguo.video` 独立 HTML 结构与真实选集链接。 |
+| **禁果短剧** | `jinguodj` | `jinguoduanju.app`，在本机持久化稳定游客设备标识，提供目录、搜索、详情与选集播放。 |
+| **绿果短剧** | `lvguodj` | `www.lvguodj.com`，支持目录、搜索、年龄确认与授权播放地址。 |
+| **2048成人短剧** | `dj2048` | `mdcmai4.xyz`，`madou.ymkizv84.work` 加密封面经本机 `cover-proxy.js` 解码，按公开解码服务取 HLS；短剧搜索暂未开放（`searchable: 0`）。 |
+| **西瓜短剧** | `xiguadj` | `xiguaai.net`，`pic.hfdqcn.cn` 封面映射、本机 HLS 代理 + 原站直连。 |
+| **黄果短剧榜** | `huangguotop` | `huangguotop.com`，提供 `AI短剧`、`AI漫剧` 及 `热播榜`/`飙升榜`/`新剧榜`/`好评榜`/`完结榜` 共 7 个分类；`pic.hfdqcn.cn` 封面映射、本机 HLS 代理 + 原站直连。 |
+| **91成人短剧** | `crdj91` | `91crdjai.com`，支持 `短剧`/`漫剧`/`真人剧`/`视频` 与搜索，跳过页面广告卡；`pic.hfdqcn.cn` 封面映射、本机 HLS 代理 + 原站直连。 |
+| **柚子短剧** | `youzidj` | `youzidj.com`，支持 `AI短剧`/`AI换脸`/`AI成人` 与搜索；自动建立游客会话获取 `/media/...` 清单及配套 Cookie。 |
 
-橙果短剧详情另有 **MP4 下载** 线路，可选择对应集数后在 MiraPlay 发起下载。该线路在本机取得最新清单并将 H.264/AAC 分片封装为 MP4，首次请求会等待打包完成，期间需保持应用运行。临时下载地址有效期为一小时，文件暂存十分钟，重新请求时可再次生成。手机端下载兼容性取决于 MiraPlay 的下载实现。
+### 未接入 / 已移除站点
+- `8juzi.cc`、`duanju.one` 受 Cloudflare 403 验证拦截，未接入。
+- **狂飙短剧**（`kuangbiaodj.js`）与 **夜社短剧**（`yeshedj.js`）已从仓库移除。
 
-同一菜单还包含 **51短剧**，对应 [51hub.com](https://51hub.com/)。它提供推荐、站点栏目、分类、搜索、详情、选集和播放。播放地址带时效参数，每次选择剧集时重新获取。规则已按官方入口的跳转适配新站接口。旧选集编号需刷新详情，旧令牌若失效请在配置中心重新登录。网站接口或图片代理路径变化后需要同步更新规则。
+## 网络与代理分流提示
 
-同一菜单还包含 **香蕉短剧**，对应 [xiangjiaoai.ai](https://xiangjiaoai.ai/)。它提供首页、分类、搜索、选集与播放。播放时按网站流程申请游客或已登录用户的临时播放会话；部分受限剧集可能仍需网站会员权限。网站当前在 HLS 清单中以内嵌 `data:` 地址提供解密密钥，规则会在 MiraPlay 本机提供兼容的播放清单和密钥地址；视频片段仍由原站点提供。该规则略去含未成年人暗示等不适合接入的分类与条目。
+西瓜短剧、黄果短剧榜、91成人短剧与黄果短剧的视频解密密钥及分片位于 `tp1.hfdqcn.cn` / `tp2.hfdqcn.cn`。如果设备上的代理工具默认将 `*.cn` 分流为直连（`DIRECT`）导致提示“视频加载失败”，请在代理规则中置顶以下规则（优先于 `.cn` 直连规则）：
 
-同一菜单还包含 **野果短剧**，对应 [yeguodj.com](https://yeguodj.com/)。它提供推荐、站点栏目、分类、搜索、选集和播放，并过滤含未成年人暗示及强迫等标签的条目。封面使用站点公开的普通图片地址。播放时直接请求选集的正片地址，不加载网站页面上的广告组件。
+```text
+DOMAIN-SUFFIX,hfdqcn.cn,PROXY
+```
 
-**JAVDAY** 作为独立站点提供首页、分类、搜索、详情、选集和播放。规则在列表、详情和播放阶段核对标题与页面元数据。普通模式不凭“学生”“校园”“少女”“制服”等泛化词筛除条目，也不把不同字段或句段中的词拼成风险短语；明确指向未成年人、在同一描述中明确结合未成年人场景与性行为，以及明确的乱伦、性侵内容仍会被筛除。播放时读取站点页面给出的选集 HLS 地址。
+## 配置中心与内容筛选
 
-## 新增站点
+在 MiraPlay 站点菜单打开 **配置|中心**，点击“配置中心”卡片，可在应用内的本机页面管理以下配置：
 
-新增黄果短剧、黄果短剧场、禁果短剧、绿果短剧、2048成人短剧、西瓜短剧（`xiguaai.net`）、黄果短剧榜（`huangguotop.com`）、91成人短剧（`91crdjai.com`）、柚子短剧（`youzidj.com`）九个独立规则（狂飙短剧与夜社短剧已移除）。列表、详情和播放均保留基础内容筛选；新增源目前使用公开或游客接口，账号与会员、付费或解锁要求继续由源站控制。`8juzi.cc` 与 `duanju.one` 均受 Cloudflare 验证拦截，未接入。
+- **独立账号管理**：支持 **橙果短剧**、**51短剧**、**香蕉短剧**、**野果短剧**、**JAVDAY** 五个站点的账号登录与退出（各站点互不影响）。按用户要求，凭据与令牌仅明文保存在 MiraPlay 本机数据库中，公开 GitHub 仓库不包含任何个人凭据；清理 MiraPlay 本机数据后需重新登录。
+- **严格筛选开关**：默认关闭。开启后，JAVDAY 会额外筛除含“学生”“校园”“制服”等泛化词的条目；关闭后，基础高风险内容筛选仍保持生效。更改后刷新对应影视源即可生效。
+- **无广告抓取**：规则只请求剧目与正片播放地址，不请求网站广告列表或运行网页弹窗/贴片广告脚本（若上游直接将广告拼入正片流，规则无法拆分）。
 
-黄果短剧从官方发布页发现线路，使用网站公开的临时加密播放协议，不依赖第三方解析密钥；西瓜短剧、黄果短剧榜、91成人短剧与黄果短剧已接入公开封面域名映射与本机 HLS 兼容代理（附带“原站直连”备用线路）。
+## 本地开发、测试与发布
 
-2048 的短剧搜索暂未开放；未用单页匹配或其他媒体类型的搜索结果替代。规则注册和模拟回归通过，不代表全部站点在所有网络和客户端均可播放；当前验证范围见 `docs/PROJECT_STATUS.md`。
+在 `nodejs` 目录执行：
 
-## 配置中心与账号
+```sh
+npm ci
+npm test
+npm run build
+```
 
-在 MiraPlay 的站点菜单中打开 **配置|中心**，点击“配置中心”卡片，便可在应用内的本机页面填写橙果短剧用户名和密码。脚本向橙果短剧的 HTTPS 登录接口提交凭据。按用户要求，本机数据库明文保存并显示用户名、密码及登录令牌；公开 GitHub 仓库不包含这些凭据。已有登录需要重新输入密码并登录一次，才能在更新后的配置页显示密码。清理 MiraPlay 的本机数据后需要重新登录。
+- 推送到 `main` 后，[pages.yml](.github/workflows/pages.yml) 会自动执行 `npm ci`、`npm test`、`npm run build`，并将 `index.js`、`index.js.md5`、`index.config.js`、`index.config.js.md5` 发布到 GitHub Pages（同步更新根目录及 `refresh-20261007/`、`refresh-20261108/` 备用路径）。
+- 以后新增站点时，在 `nodejs/src/spider/video/` 新增独立规则并注册到 `nodejs/src/router.js` 的 `spiders` 数组即可。
 
-同一页面也可填写 **51短剧** 的用户名和密码。登录成功后，51短剧规则向已经核对的新站接口发送 Bearer 登录令牌。51短剧的凭据同样只保存在 MiraPlay 本机，并依照现有配置中心的方式明文保存与显示；两个站点的登录状态互不影响。
+### 内容复核清单工具
 
-**香蕉短剧** 也有独立账号入口。网站把登录与注册合并在同一接口：使用未注册用户名可能创建新账号。无需登录也可按网站提供的游客会话观看可公开播放的剧集。该站点的凭据同样只保存在本机配置中。
+在 `nodejs` 目录运行 `node tools/review-source-metadata.mjs`，可生成仅保存在本机的 `review-output/moderation-review-日期.csv` 和 `review-output/coverage.json`（默认扫描 JAVDAY 的 AI短剧与无码全部分类及最近更新、有码前 3 页，可通过 `JAVDAY_PAGE_LIMIT` 限制页数）。
 
-**野果短剧** 使用独立的用户名和密码入口；账号、密码和令牌按配置中心现有方式仅保存在 MiraPlay 本机。
+## 相关文档
 
-**JAVDAY** 的公开内容无需登录，配置中心的账号入口仅供需要网站账号时选用。登录信息保存在 MiraPlay 本机。若 JAVDAY 登录页要求验证码，需先在网站完成验证，当前配置中心会给出提示。
-
-配置中心还有 **严格筛选** 开关，默认关闭。开启后，JAVDAY 会额外筛除含“学生”“校园”“制服”等泛化词的条目；关闭后，基础内容筛选仍会保留。更改后刷新对应影视源即可生效。
-
-## 内容复核清单
-
-在 `nodejs` 目录运行 `node tools/review-source-metadata.mjs`，可生成仅保存在本机的 `review-output/moderation-review-日期.csv` 和覆盖范围说明 `review-output/coverage.json`。清单列出当前会被筛选的条目 ID、出现分类、扫描页码、触发层级和触发词，不收录完整标题或播放地址，也不会提交到公开仓库。默认扫描 JAVDAY 的 AI短剧和无码分类全部页面，以及 JAVDAY 最近更新和有码分类前 3 页。可通过 `JAVDAY_PAGE_LIMIT` 环境变量限制扫描页数。清单仅依据文字元数据；修改标题前仍应核对实际视频内容。
-
-这些 CatPawOpen 规则只请求剧目和正片播放地址，不请求网站的广告列表，也不运行网页中的弹窗或贴片广告脚本。若上游将广告直接拼入正片媒体流，规则无法可靠地区分并删除该片段。
-
-以后新增影视站点时，在 `nodejs/src/spider/video/` 增加独立规则并注册到 `nodejs/src/router.js` 的 `spiders` 数组。新增站点会显示在同一 CatPawOpen 源菜单中；需要账号的站点再为其接入配置中心。仅填写另一个网站的网址并不能自动生成该网站的解析规则。
-
-此接口使用 [CatPawOpen](https://github.com/CatPawApp/CatPawOpen) 的 Node.js 运行结构。目标网站的页面结构变化后，规则可能需要同步调整。
-
-完整的编译和发布约定见 [AGENTS.md](AGENTS.md)。
-
-若要在 TVBox 上使用同一规则，见 [TVBOX.md](TVBOX.md)；TVBox 版本需要在 NAS 上运行独立的 HTTP 接口。
+- 编译、发布与规则开发约定：[AGENTS.md](AGENTS.md)
+- 当前验证范围与状态记录：[docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
+- NAS 自托管 TVBox HTTP 接口说明：[TVBOX.md](TVBOX.md)
