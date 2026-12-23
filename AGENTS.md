@@ -7,7 +7,7 @@
 - 站点规则在 `nodejs/src/spider/video/chengguodj.js`。不要直接编辑编译产物 `index.js`。
 - `nodejs/src/router.js` 注册该规则；`meta.key` 是 `chengguodj`，`meta.type` 是 `3`。
 - `nodejs/src/spider/video/hub51.js` 是 51短剧独立站点。2026-12-01 按官方入口跳转核对后改用 `51djweb.com` 的分类接口、详情 `videoInitialData` 和 `/api/videos/:id/play`，不再调用旧 AES API。播放 ID 使用 `web:剧集编号/集号`，旧选集须刷新详情；每次播放重新取址。
-- 51短剧和野果短剧的加密封面域名经 `cover-url.js` 换为站点公开的普通图片域名 `imgpublic.ycomesc.live`，保留原路径。野果首页封面已使用过 `pic.hdhwqx.cn` 和 `pic.nsxxlj.cn`；站点更换图片域名后需核对并更新映射。先前生成的 `51hub.com/_img/...` 地址实测返回 404，不要恢复该代理方式。
+- 51短剧和野果短剧的加密封面域名经 `cover-url.js` 换为站点公开的普通图片域名 `imgpublic.ycomesc.live`，保留原路径。野果首页封面已使用过 `pic.hdhwqx.cn`、`pic.nsxxlj.cn` 和 `pic.biacea.cn`；站点更换图片域名后需核对并更新映射。先前生成的 `51hub.com/_img/...` 地址实测返回 404，不要恢复该代理方式。
 - `nodejs/src/settings/hub51-credentials.js` 使用新站 `/api/account/loginByPassword` JSON 登录接口，将返回令牌作为 Bearer 请求头用于 51短剧接口；不自动重用保存的密码登录。配置中心为该站点提供独立的状态、登录和退出入口。本机数据库按用户此前要求明文保存并显示密码；不得把实际凭据或令牌提交到公开仓库。
 - `nodejs/src/spider/video/xiangjiao.js` 是香蕉短剧独立站点。`nodejs/src/settings/xiangjiao-credentials.js` 管理游客会话以及本机保存的账号会话，播放时向网站申请临时播放地址。站点的 HLS 清单含 `data:` 格式的 AES-128 密钥，规则经 `hls-proxy.js` 将清单和密钥暂存在本机并提供 HTTP 地址给播放器；设置 `proxySegments: false` 保持视频片段直接从网站 CDN 读取，兼容清单与密钥保留四小时。列表、分类和详情使用共同的基础内容筛选，避免泛化词导致首页全空。
 - `nodejs/src/spider/video/yeguodj.js` 是野果短剧独立站点。`nodejs/src/settings/yeguodj-credentials.js` 管理本机账号，沿用站点公开的 AES-CBC 接口参数。封面优先读普通图片域名，失败时用站点的公开图片解码规则处理原图。大封面转换成缩略图，由 `cover-proxy.js` 提供缓存响应。筛除含未成年人暗示及强迫等标签的条目，正片地址在播放时重新请求。
@@ -23,7 +23,7 @@
 - `xiguadj.js`（`xiguaai.net`）、`huangguotop.js`（`huangguotop.com`）与 `crdj91.js`（`91crdjai.com`）均在播放时调用 `POST /api/videos/:id/episodes/:ep/playback` 取址，经 `cover-url.js` 将 `pic.hfdqcn.cn` 封面映射为 `imgpublic.ycomesc.live`，默认通过 `hls-proxy.js` 本机代理清单/密钥/分片（附带 `原站直连` 备用线路）；`youzidj.js`（`youzidj.com`）使用 `/api/account/bootstrap` 游客会话与 `POST /api/playback/:videoId?mode=native` 取得 `/media/...` 清单及配套 Cookie。`8juzi.cc` 与 `duanju.one` 均受 Cloudflare 403 验证拦截，未接入。
 - 黄果短剧以官方发布页 `huangguotv.github.io` 公布的 `huangguoai.com` 与动态线路为依据；新线路先验证品牌与页面结构，不依赖第三方 Workers 解析密钥。`huangguo-edge.js` 仅实现网站公开的临时 P-256/HKDF/AES-GCM 播放传输协议，调用选集 `/playback`，不调用付费、解锁或广告接口；会话与密钥只留内存。
 - 黄果短剧场是 `huangguo.video` 的另一种 HTML 结构，不将不同域名或“黄果”名称自动视为同一套规则。其访问 403 的当前环境限制尚待客户端验证。
-- 2048 当前未确认匹配其短剧目录的搜索接口，因此 `searchable` 和 `quickSearch` 为 0，不以单页标题过滤冒充全站搜索。狂飙短剧（`kuangbiaodj.js`）与夜社短剧（`yeshedj.js`）已移除。
+- 2048 当前未确认匹配其短剧目录的搜索接口，因此 `searchable` 和 `quickSearch` 为 0，不以单页标题过滤冒充全站搜索；`madou.ymkizv84.work` 加密封面经 `cover-proxy.js` 解码后在本机提供。狂飙短剧（`kuangbiaodj.js`）与夜社短剧（`yeshedj.js`）已移除。
 - `nodejs/src/spider/video/settings.js` 注册独立的 `配置|中心` 站点，并通过 MiraPlay 的 `openInternalWebview` 动作打开本机配置页。新影视源作为独立 spider 添加到 `nodejs/src/router.js` 的 `spiders` 数组。
 - `nodejs/src/settings/credentials.js` 处理橙果短剧登录。按用户明确要求，本机数据库明文保存用户名、密码和网站返回的令牌，配置页明文显示密码；公开源码只含网站自身公开发布的协议参数，不得写入用户凭据。返回密码的本机状态接口必须校验配置页令牌，并禁止缓存。
 - 规则通过 Fastify 注册 `/init`、`/home`、`/category`、`/detail`、`/play`、`/search`。

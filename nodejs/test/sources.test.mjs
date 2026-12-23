@@ -5,7 +5,8 @@ import Fastify from 'fastify';
 import hub51 from '../src/spider/video/hub51.js';
 import jinguo from '../src/spider/video/jinguodj.js';
 import lvguo from '../src/spider/video/lvguodj.js';
-import dj2048, { playbackUrl2048 } from '../src/spider/video/dj2048.js';
+import dj2048, { decode2048Cover, playbackUrl2048 } from '../src/spider/video/dj2048.js';
+import { publicCover } from '../src/spider/video/cover-url.js';
 import hg from '../src/spider/video/huangguodj.js';
 import hgjc from '../src/spider/video/huangguojc.js';
 import xiguadj from '../src/spider/video/xiguadj.js';
@@ -156,6 +157,31 @@ test('2048 rereads the requested series at play time and does not retain expirin
             const p = await call('play', { id: '17/1' }); assert.match(p.data.url, /generation=2/);
             const invalid = await call('play', { id: '17/999' }); assert.equal(invalid.data.url, '');
         }));
+});
+
+test('2048 decodes XOR-obfuscated covers and serves them via cover proxy', async () => {
+    assert.equal(publicCover('https://pic.biacea.cn/upload/test.png', 'https://yeguodj.com'), 'https://imgpublic.ycomesc.live/upload/test.png');
+    const plainJpeg = Buffer.from('ffd8ffe000104a4649460001', 'hex');
+    assert.deepEqual(decode2048Cover(plainJpeg), plainJpeg);
+    const key = Buffer.from('2020-zq3-888');
+    const encryptedJpeg = Buffer.from(plainJpeg);
+    for (let i = 0; i < encryptedJpeg.length; i++) encryptedJpeg[i] ^= key[i % key.length];
+    assert.deepEqual(decode2048Cover(encryptedJpeg), plainJpeg);
+
+    await withMock(config => {
+        if (config.url === 'https://madou.ymkizv84.work/hr-ai/images/madou/demo.jpg') {
+            return response(config, encryptedJpeg);
+        }
+        return response(config, { code: 200, data: { items: [{ ...sample, coverUrl: 'https://madou.ymkizv84.work/hr-ai/images/madou/demo.jpg', episodeCount: 1 }], totalPages: 1 } });
+    }, async () => appFor(dj2048, async (call, app) => {
+        const h = await call('home');
+        assert.match(h.data.list[0].vod_pic, /^http:\/\/127\.0\.0\.1:\d+\/spider\/dj2048\/3\/cover\?url=/);
+        const path = new URL(h.data.list[0].vod_pic).pathname + new URL(h.data.list[0].vod_pic).search;
+        const img = await app.inject({ method: 'GET', url: path });
+        assert.equal(img.statusCode, 200);
+        assert.equal(img.headers['content-type'], 'image/jpeg');
+        assert.deepEqual(img.rawPayload, plainJpeg);
+    }, true));
 });
 
 test('2048 follows the published media decoder without replacing a paid episode by a preview', () => {
