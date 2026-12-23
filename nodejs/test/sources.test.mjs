@@ -232,6 +232,9 @@ test('Huangguotop rewrites pic.hfdqcn.cn covers, normalizes long episode titles,
     await withMock(config => {
         const url = new URL(config.url);
         if (url.pathname.includes('/category/')) return response(config, { status: 1, data: { items: [{ ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg' }], pagination: { pages: 2 } } });
+        if (url.pathname === '/rank/soar/') {
+            return response(config, `<div class="cdw topw"><a href="/detail/17/"><img data-src="https://pic.hfdqcn.cn/17.jpg" src="/static/web/hg-v2/placeholder-tall.png"><span class="ep">更新至6集</span><h3>示例榜单剧</h3></a></div><li class="rk"><a href="/detail/18/"><img data-src="https://pic.hfdqcn.cn/18.jpg"></a><div><h3><a href="/detail/18/">第二名剧集</a></h3><p>AI短剧 全4集</p><div class="tg"><a href="/tag/dushi/">都市</a></div></div></li><li class="rk"><a href="/detail/19/"></a><div><h3><a href="/detail/19/">未成年测试条目</a></h3></div></li>`);
+        }
         if (url.pathname === '/api/videos/17') {
             return response(config, { status: 1, data: { ...sample, cover: 'https://pic.hfdqcn.cn/17.jpg', episodes: [{ ep_num: 1, title: '第1集' }, { ep_num: 2, title: '这是一个超过二十个字符的详细剧情介绍而不是简短分集标题' }] } });
         }
@@ -244,6 +247,13 @@ test('Huangguotop rewrites pic.hfdqcn.cn covers, normalizes long episode titles,
         return response(config, `<ul class="list"><li class="sr" data-video-id="17"><a class="sr-p" href="/detail/17/"><img data-src="https://pic.hfdqcn.cn/17.jpg" src="/static/web/hg-v2/placeholder-tall.png"></a><h2>示例都市剧</h2><p class="sr-t">都市剧情</p></li></ul>`);
     }, async () => appFor(huangguotop, async call => {
         const h = await call('home'); assert.equal(h.status, 200); assert.equal(h.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+        assert.deepEqual(h.data.class.map(x => x.type_name), ['AI短剧', 'AI漫剧', '热播榜', '飙升榜', '新剧榜', '好评榜', '完结榜']);
+        const rk = await call('category', { id: 'rank:soar', page: 1 });
+        assert.equal(rk.data.list.length, 2);
+        assert.equal(rk.data.list[0].vod_pic, 'https://imgpublic.ycomesc.live/17.jpg');
+        assert.equal(rk.data.list[1].vod_id, '18');
+        const rk2 = await call('category', { id: 'rank:soar', page: 2 });
+        assert.equal(rk2.data.list.length, 0);
         const d = await call('detail', { id: '17' }); assert.match(d.data.list[0].vod_play_url, /第2集\$17\/2/); assert.match(d.data.list[0].vod_play_url, /direct:17\/2/);
         const p = await call('play', { id: '17/2' }); assert.match(p.data.url, /^http:\/\/127\.0\.0\.1:\d+\/spider\/huangguotop\/3\/hls\/.+\/playlist\.m3u8$/);
         const pd = await call('play', { id: 'direct:17/2' }); assert.equal(pd.data.url, 'https://cdn.example/hgtop-2.m3u8');

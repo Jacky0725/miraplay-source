@@ -10,7 +10,19 @@ const PLAY_HEADERS = { Referer: `${SITE}/`, 'User-Agent': UA };
 const CHANNELS = [
     ['ai-duanju', 'AI短剧'],
     ['ai-manju', 'AI漫剧'],
+    ['rank:hot', '热播榜'],
+    ['rank:soar', '飙升榜'],
+    ['rank:new', '新剧榜'],
+    ['rank:good', '好评榜'],
+    ['rank:end', '完结榜'],
 ];
+const RANK_PATHS = {
+    'rank:hot': '/rank/',
+    'rank:soar': '/rank/soar/',
+    'rank:new': '/rank/new/',
+    'rank:good': '/rank/good/',
+    'rank:end': '/rank/end/',
+};
 
 function card(item) {
     if (!allowed(item) || !/^\d+$/.test(String(item?.id || ''))) return null;
@@ -38,6 +50,32 @@ async function catalog(id, page) {
         pagecount: Math.max(1, Number(data.pagination?.pages) || page),
         list: data.items.map(card).filter(Boolean),
     };
+}
+
+async function rankCatalog(id, page) {
+    if (page > 1) return { page, pagecount: 1, list: [] };
+    const response = await fetchSource(NAME, `${SITE}${RANK_PATHS[id]}`, {
+        maxRedirects: 0,
+        responseType: 'text',
+        headers: { Referer: `${SITE}/`, Accept: 'text/html' },
+    });
+    const $ = cheerio.load(response.data);
+    const list = [];
+    const seen = new Set();
+    $('.cdw.topw, li.rk').each((_i, node) => {
+        const block = $(node);
+        const idMatch = block.find('a[href^="/detail/"]').first().attr('href')?.match(/^\/detail\/(\d+)\/$/);
+        const vodId = idMatch?.[1] || '';
+        const title = block.find('h3').first().text().trim();
+        const tags = block.find('.tg a').map((_j, tag) => $(tag).text().trim()).get();
+        const remarks = block.find('.ep').first().text().trim() || block.find('p').first().text().trim();
+        if (!/^\d+$/.test(vodId) || seen.has(vodId) || !allowed({ title, description: remarks, tags })) return;
+        seen.add(vodId);
+        const rawImg = block.find('img').first().attr('data-src') || block.find('img').first().attr('src') || '';
+        const vod_pic = rawImg.includes('placeholder-tall') ? '' : publicCover(rawImg, SITE);
+        list.push({ vod_id: vodId, vod_name: title, vod_pic, vod_remarks: remarks });
+    });
+    return { page: 1, pagecount: 1, list };
 }
 
 async function getDetail(id) {
@@ -80,6 +118,7 @@ export default {
             }),
             category: (request) => {
                 const id = itemId(request);
+                if (RANK_PATHS[id]) return rankCatalog(id, pageNumber(request));
                 return CHANNELS.some(([key]) => key === id)
                     ? catalog(id, pageNumber(request))
                     : { page: 1, pagecount: 1, list: [] };
